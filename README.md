@@ -1,78 +1,91 @@
 <div align="center">
 
-# 🚀 3D Starship Mechazilla Chopstick Tower Catch via CUDA GPU Deep RL (PPO)
+# 6-DOF Starship Mechazilla Tower Catch via Batched CUDA Deep Reinforcement Learning
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch CUDA](https://img.shields.io/badge/CUDA-128--Env%20Tensor%20Physics-76B900?style=for-the-badge&logo=nvidia&logoColor=white)](https://pytorch.org/)
-[![Stable-Baselines3](https://img.shields.io/badge/RL-Stable--Baselines3%20PPO-FF6F00?style=for-the-badge)](https://stable-baselines3.readthedocs.io/)
-[![Three.js](https://img.shields.io/badge/Live%20Neural%203D-Three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
+**Autonomous Super Heavy Booster Guidance, Navigation & Control (GNC) using Proximal Policy Optimization (PPO), Continuous Thrust Vector Control (TVC), and Real-Time WebGL Neural Inference**
 
-**A zero-copy batched PyTorch CUDA 6-DOF rocket booster recovery agent trained for 1,500,000 timesteps across a 4-stage storm-wind curriculum, featuring Continuous Thrust Vector Control (TVC) and an interactive browser-based Three.js neural network flight simulator.**
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch CUDA](https://img.shields.io/badge/Physics-128--Env%20Batched%20CUDA%20Tensors-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://pytorch.org/)
+[![Stable-Baselines3](https://img.shields.io/badge/RL%20Algorithm-PPO%20(MLP%20256x256)-FF6F00?style=flat-square)](https://stable-baselines3.readthedocs.io/)
+[![Three.js WebGL](https://img.shields.io/badge/Interactive%20Demo-Three.js%20Live%20Policy-000000?style=flat-square&logo=threedotjs&logoColor=white)](https://threejs.org/)
 
-[🌐 Live Interactive 3D Neural Flight Simulator](https://tomar-ashish-singh.github.io/starship-mechazilla-catch-rl/) • [📦 Trained PPO Weights](./models/best_model/best_model.zip) • [📊 CUDA Training Timeline](./logs/training_timeline.csv)
+[Live Interactive 3D Simulator](https://tomar-ashish-singh.github.io/starship-mechazilla-catch-rl/) · [Trained Policy Weights](./models/best_model/best_model.zip) · [Training Telemetry Logs](./logs/training_timeline.csv) · [Standalone Evaluation](./run_agent.py)
 
 </div>
 
 ---
 
-## 🎥 True-RGB 3D Mechazilla Chopstick Catch Rollout (`0.07m` Radial Precision)
+## Executive Summary
 
-The trained PPO agent compensates for extreme crosswind shear and stochastic turbulence gusts, nulls out lateral offset (`0.07m` final radial error), and locks the Super Heavy forward catch pins into the Mechazilla chopsticks at `35.0m` altitude in `7.15s` (`144` steps):
+This repository implements an end-to-end **6-Degree-of-Freedom (6-DOF) rigid-body rocket recovery controller** capable of guiding a returning booster into the Orbital Launch Integration Tower (Mechazilla) catch arms under severe altitude-dependent wind shear and stochastic turbulence gusts.
+
+- **Zero-Copy Batched CUDA Simulation:** Custom vectorized environment (`TorchStarshipVecEnv`) executing **128 parallel 6-DOF physics instances** natively in GPU VRAM, reaching **13,593 FPS** and completing **1,500,000 timesteps in 133.8 seconds (2.23 minutes)** on an NVIDIA Tesla T4.
+- **100% Unseen Storm-Wind Reliability:** Evaluated across 30 unseen random seeds with `±5.0 m/s` base crosswinds, `±2.6 m/s` altitude wind gradients, and `±25m` initial lateral offsets—achieving a **100.0% catch rate (30/30)** and **`0.47m` best Stage-4 mean radial error** (with **`0.07m`** radial precision on the featured rollout).
+- **Browser-Native Neural GNC Deployment:** Exported PyTorch actor weights (`[256, 256]` Tanh MLP) and running observation normalization statistics (`VecNormalize`) directly into a zero-backend **Three.js WebGL simulator** (`index.html`), allowing real-time interactive wind perturbation and mid-air gust injection at 60 FPS.
+
+---
+
+## 3D Rollout Demonstration (`0.07m` Final Radial Offset)
 
 https://github.com/Tomar-Ashish-Singh/starship-mechazilla-catch-rl/raw/main/starship_catch_demo.mp4
 
-> **Interactive Live Neural Network Demo:** Open [`index.html`](./index.html) / [`starship_catch_3d.html`](./starship_catch_3d.html) (or launch the [GitHub Pages Live 3D Simulator](https://tomar-ashish-singh.github.io/starship-mechazilla-catch-rl/)) to adjust crosswinds, altitude wind shear, turbulence, and drop offsets in real time while the exported `[256, 256]` PPO Actor network flies the booster live in your browser.
+> **Interactive Browser Simulation:** Launch [`index.html`](./index.html) or visit the **[Live GitHub Pages Simulator](https://tomar-ashish-singh.github.io/starship-mechazilla-catch-rl/)** to adjust crosswind vectors, wind shear gradients, turbulence intensity, and initial drop offsets in real time while the trained PPO policy actively gimbals the Raptor engines to capture the booster.
 
 ---
 
-## 📈 1,500,000-Step CUDA GPU Training & Storm-Wind Benchmarks
+## System Architecture & Control Formulation
 
-### 1. 4-Stage Curriculum PPO Progression (`1,500,000` Timesteps)
-![Starship PPO Curriculum Curve](./assets/starship_training_curve.png)
-
-### 2. CUDA Wall-Clock Speed & Radial Precision Convergence
-![Starship Time Tracking](./assets/starship_time_tracking.png)
-
-### 3. 30-Episode Unseen Storm Wind Stress Test (`100.0%` Catch Rate)
-![Starship Evaluation Benchmarks](./assets/starship_eval_benchmarks.png)
-
-| Metric / System Spec | Result / Configuration | Details |
-| :--- | :---: | :--- |
-| **CUDA GPU Training Speed** | **`133.8s (2.23 mins)`** | Up to **`13,593 FPS`** (`~11,451 FPS` avg) across 128 batched CUDA envs |
-| **30-Episode Storm Catch Rate** | **`100.0% (30/30)`** | Unseen seeds under `±5.0 m/s` base crosswind + `±2.6 m/s` altitude shear + gusts |
-| **Peak Stage 4 Mean Radial Err** | **`0.47m`** | Sub-half-meter alignment inside `0.85m` chopstick pin capture radius |
-| **Featured 3D Demo Precision** | **`0.07m`** | Caught in `7.15s` (`144` control steps) |
-| **Control Action Space** | `4D Continuous TVC` | Engine gimbal pitch, gimbal yaw (`±16°`), roll RCS, and main throttle `[0, 1]` |
-| **Policy & Web Deployment** | `MLP [256, 256]` + `VecNormalize` | Exported to standalone JavaScript for real-time 60 FPS browser inference |
+| Component | Specification | Engineering Details |
+| :--- | :--- | :--- |
+| **State Observation (`15D`)** | Continuous Normalized Vector | Relative catch-pin position `(Δx, Δy, Δz)`, linear velocity `(vx, vy, vz)`, Euler attitude `(roll, pitch, yaw)`, body angular rates `(ωx, ωy, ωz)`, instantaneous wind `(wx, wy)`, and chopstick arm closure state |
+| **Control Action (`4D`)** | Continuous TVC + RCS | Pitch gimbal `[-1, 1]` (`±16°`), yaw gimbal `[-1, 1]` (`±16°`), roll RCS torque `[-1, 1]`, and main engine throttle `[0, 1]` |
+| **Aerodynamics & Disturbances** | Quadratic Drag + Shear | Altitude-scaled wind shear `W(z) = W_base + ∇W·(z/100m) + N(0, σ_gust)` coupled with quadratic aerodynamic drag and rotational damping |
+| **Curriculum Progression** | 4-Stage Automated Schedule | **Stage 1 (`0–300k`):** Hover-slam & upright attitude → **Stage 2 (`300k–650k`):** Crosswinds (`±2.5 m/s`) → **Stage 3 (`650k–1.05M`):** Wind shear (`±4.0 m/s`) → **Stage 4 (`1.05M–1.5M`):** Storm gusts (`±5.0 m/s`, `0.85m` capture radius) |
+| **Policy Optimization** | PPO (`Actor-Critic`) | Separate `[256, 256]` Tanh networks for Actor and Critic, `32,768` transitions/batch (`128 envs × 256 steps`), `batch_size=2048`, cosine learning rate decay (`3e-4 → 2.4e-5`) |
 
 ---
 
-## 📂 Repository Structure
+## Quantitative Benchmarks & Training Diagnostics
+
+### 1. 30-Episode Unseen Storm Wind Stress Test (`100.0%` Catch Rate)
+All 30 unseen evaluation episodes cleared the `0.85m` chopstick capture envelope (`410.6 ± 78.3` mean reward), with bullseye catches down to `0.07m` radial offset:
+![30-Episode Evaluation Benchmarks](./assets/starship_eval_benchmarks.png)
+
+### 2. CUDA Wall-Clock Convergence & Radial Precision
+The policy reached a 100% extreme-wind catch plateau within **82 seconds** of wall-clock GPU training and converged to sub-half-meter radial guidance accuracy:
+![CUDA Time Tracking and Radial Error](./assets/starship_time_tracking.png)
+
+### 3. 4-Stage Curriculum Reward Progression (`1,500,000` Timesteps)
+![1.5M-Step Curriculum Learning Curve](./assets/starship_training_curve.png)
+
+---
+
+## Repository Layout
 
 ```text
 starship-mechazilla-catch-rl/
 ├── assets/
-│   ├── starship_training_curve.png    # 1.5M-step 4-stage curriculum reward curve
+│   ├── starship_eval_benchmarks.png   # 30-episode unseen storm wind stress test & precision scatter
 │   ├── starship_time_tracking.png     # CUDA wall-clock seconds vs. catch rate & radial error
-│   └── starship_eval_benchmarks.png   # 30-episode unseen storm wind stress test (100% catch rate)
+│   └── starship_training_curve.png    # 1.5M-step 4-stage curriculum reward curve
 ├── models/
-│   ├── best_model/best_model.zip      # Best Stage 4 PPO checkpoint
-│   ├── ppo_starship_catch_final.zip   # Final 1.5M-step policy weights
-│   └── vec_normalize.pkl              # Saved observation normalization statistics
+│   ├── best_model/best_model.zip      # Best Stage-4 PPO checkpoint
+│   ├── ppo_starship_catch_final.zip   # Final 1.5M-step trained policy
+│   └── vec_normalize.pkl              # Running observation mean/variance statistics
 ├── logs/
-│   ├── training_timeline.csv          # Step-by-step CUDA FPS, elapsed time, catch rate & error log
-│   └── train_monitor.monitor.csv      # Episode reward & length logs
-├── starship_catch_demo.mp4            # 1280x720 True-RGB 3D rollout video with telemetry HUD
-├── index.html                         # GitHub Pages live interactive neural-network 3D simulator
-├── starship_catch_3d.html             # Standalone interactive Three.js + JS PPO policy simulator
-├── telemetry_trace_3d.json            # Exported 6-DOF state-action catch trace (0.07m offset)
-├── run_agent.py                       # Standalone Python environment & evaluation script
-└── requirements.txt                   # Reproducible Python dependencies
+│   ├── training_timeline.csv          # Checkpoint telemetry (timesteps, stage, FPS, catch rate, radial error)
+│   └── train_monitor.monitor.csv      # Episode-level training rewards and lengths
+├── starship_catch_demo.mp4            # 1280x720 3D rollout video with hydraulic capture & telemetry HUD
+├── index.html                         # GitHub Pages entry for interactive Three.js neural simulator
+├── starship_catch_3d.html             # Standalone WebGL simulator with embedded JS policy weights
+├── telemetry_trace_3d.json            # Full 6-DOF state-action rollout trace
+├── run_agent.py                       # Standalone Python inference and evaluation script
+└── requirements.txt                   # Python environment dependencies
 ```
 
 ---
 
-## ⚡ Local Quickstart
+## Quickstart & Local Evaluation
 
 ```bash
 git clone https://github.com/Tomar-Ashish-Singh/starship-mechazilla-catch-rl.git
