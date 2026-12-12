@@ -128,14 +128,6 @@ let sim = {};
 let totalTrials = 0, totalCatches = 0;
 let gustImpulse = [0, 0];
 
-// Smooth visual state for 60+ FPS interpolation & hydraulic spring-damper chopsticks
-let vis = {
-  x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0,
-  armClosure: 0, armVel: 0,
-  carriageDrop: 0, carriageVel: 0,
-  colorBlend: 0
-};
-
 function resetSimulation(randomize = false) {
   if (randomize) {
     document.getElementById('sWx').value = (Math.random() * 9.0 - 4.5).toFixed(1);
@@ -154,59 +146,92 @@ function resetSimulation(randomize = false) {
     pitch: (Math.random() - 0.5) * 0.22,
     yaw: 0.0,
     wx: 0.0, wy: 0.0, wz: 0.0,
-    armTarget: 0.0,
+    armClosure: 0.0,
     caught: false,
     crashed: false,
+    catchTimer: 0.0,
     time: 0.0,
     throttle: 0.0,
     gp: 0.0,
     gy: 0.0,
     windX: 0.0,
     windY: 0.0,
-    catchVz: 0.0,
     trail: []
-  };
-  vis = {
-    x: x0, y: y0, z: z0, roll: sim.roll, pitch: sim.pitch, yaw: 0,
-    armClosure: 0.0, armVel: 0.0,
-    carriageDrop: 0.0, carriageVel: 0.0,
-    colorBlend: 0.0
   };
   gustImpulse = [0, 0];
 }
 
-function stepPhysics() {
-  if (sim.caught || sim.crashed) return;
-  sim.time += DT;
+// Continuous 60 FPS sub-stepped physics + post-catch hydraulic cushion deceleration (no hard freeze!)
+function updatePhysics(dt) {
+  if (sim.crashed) return;
 
+  // Post-catch phase: smooth hydraulic braking & arm cradle over 0.85s instead of freezing dead
+  if (sim.caught) {
+    sim.catchTimer += dt;
+    // Smooth ease-out arm closure onto outer pin saddle (0.0 -> 1.0 over 0.65s)
+    const tArm = Math.min(1.0, sim.catchTimer / 0.65);
+    sim.armClosure = 1.0 - Math.pow(1.0 - tArm, 3);
+
+    // Smooth Raptor engine shutdown over 0.30s
+    sim.throttle *= Math.exp(-10.0 * dt);
+    if (sim.throttle < 0.01) sim.throttle = 0.0;
+
+    // Damped hydraulic vertical cushion & gentle upright pendulum settle
+    const targetZ = CATCH_Z - PIN_OFFSET_Z;
+    const springAz = 18.0 * (targetZ - sim.z) - 8.5 * sim.vz;
+    sim.vz += springAz * dt;
+    sim.z += sim.vz * dt;
+
+    sim.vx *= Math.exp(-6.0 * dt);
+    sim.vy *= Math.exp(-6.0 * dt);
+    sim.x += sim.vx * dt;
+    sim.y += sim.vy * dt;
+
+    sim.roll *= Math.exp(-4.5 * dt);
+    sim.pitch *= Math.exp(-4.5 * dt);
+    return;
+  }
+
+  sim.time += dt;
   const baseWx = parseFloat(document.getElementById('sWx').value);
   const baseWy = parseFloat(document.getElementById('sWy').value);
   const shear = parseFloat(document.getElementById('sShear').value);
   const turb = parseFloat(document.getElementById('sTurb').value);
 
   const altFactor = Math.max(0.0, sim.z / 100.0);
-  sim.windX = baseWx + shear * altFactor + (Math.random() - 0.5) * 2.2 * turb + gustImpulse[0];
-  sim.windY = baseWy - shear * 0.8 * altFactor + (Math.random() - 0.5) * 2.2 * turb + gustImpulse[1];
-  gustImpulse[0] *= 0.92;
-  gustImpulse[1] *= 0.92;
+  sim.windX = baseWx + shear * altFactor + (Math.random() - 0.5) * 1.6 * turb + gustImpulse[0];
+  sim.windY = baseWy - shear * 0.8 * altFactor + (Math.random() - 0.5) * 1.6 * turb + gustImpulse[1];
+  gustImpulse[0] *= Math.exp(-2.0 * dt);
+  gustImpulse[1] *= Math.exp(-2.0 * dt);
 
-  const pinRelZ = (sim.z + PIN_OFFSET_Z) - CATCH_Z;
+  // Keep chopsticks wide open during descent so booster glides cleanly between them without collision
+  const pinZ = sim.z + PIN_OFFSET_Z * Math.cos(sim.pitch) * Math.cos(sim.roll);
+  const relZ = pinZ - CATCH_Z;
+  const radErr = Math.hypot(sim.x, sim.y);
+  const tiltErr = Math.hypot(sim.roll, sim.pitch);
+
+  // Only begin gentle pre-closing in the final 4.5 meters once aligned
+  const targetPreClose = (relZ >= -0.5 && relZ < 4.5 && radErr < 2.2) ? 0.35 * (1.0 - relZ / 4.5) : 0.0;
+  sim.armClosure += (targetPreClose - sim.armClosure) * Math.min(1.0, dt * 5.0);
+
   const obs = [
-    sim.x / 25.0, sim.y / 25.0, pinRelZ / 75.0,
+    sim.x / 25.0, sim.y / 25.0, relZ / 75.0,
     sim.vx / 18.0, sim.vy / 18.0, sim.vz / 22.0,
     sim.roll, sim.pitch, sim.yaw,
     sim.wx, sim.wy, sim.wz,
-    sim.windX / 5.0, sim.windY / 5.0, vis.armClosure
+    sim.windX / 5.0, sim.windY / 5.0, sim.armClosure
   ];
 
   const [gpCmd, gyCmd, rcsCmd, thrCmd] = predictAction(obs);
-  sim.gp = gpCmd;
-  sim.gy = gyCmd;
-  sim.throttle = thrCmd;
+  // Smooth actuator slew rate for realistic hydraulic gimbal & Raptor throttle response
+  const actSmooth = Math.min(1.0, dt * 18.0);
+  sim.gp += (gpCmd - sim.gp) * actSmooth;
+  sim.gy += (gyCmd - sim.gy) * actSmooth;
+  sim.throttle += (thrCmd - sim.throttle) * actSmooth;
 
-  const thrust = thrCmd * 25.5;
-  const gp = gpCmd * GIMBAL_LIM;
-  const gy = gyCmd * GIMBAL_LIM;
+  const thrust = sim.throttle * 25.5;
+  const gp = sim.gp * GIMBAL_LIM;
+  const gy = sim.gy * GIMBAL_LIM;
 
   const effPitch = sim.pitch + gp;
   const effRoll = sim.roll - gy;
@@ -222,34 +247,18 @@ function stepPhysics() {
   const aPitch = 3.4 * thrust * Math.sin(gp) / 13.0 - 2.6 * sim.wy;
   const aYaw = 1.5 * rcsCmd - 2.6 * sim.wz;
 
-  sim.vx += ax * DT; sim.vy += ay * DT; sim.vz += az * DT;
-  sim.x += sim.vx * DT; sim.y += sim.vy * DT; sim.z += sim.vz * DT;
-  sim.wx += aRoll * DT; sim.wy += aPitch * DT; sim.wz += aYaw * DT;
-  sim.roll += sim.wx * DT; sim.pitch += sim.wy * DT; sim.yaw += sim.wz * DT;
+  sim.vx += ax * dt; sim.vy += ay * dt; sim.vz += az * dt;
+  sim.x += sim.vx * dt; sim.y += sim.vy * dt; sim.z += sim.vz * dt;
+  sim.wx += aRoll * dt; sim.wy += aPitch * dt; sim.wz += aYaw * dt;
+  sim.roll += sim.wx * dt; sim.pitch += sim.wy * dt; sim.yaw += sim.wz * dt;
 
-  const pinZ = sim.z + PIN_OFFSET_Z * Math.cos(sim.pitch) * Math.cos(sim.roll);
-  const relZ = pinZ - CATCH_Z;
-  const radErr = Math.hypot(sim.x, sim.y);
-  const tiltErr = Math.hypot(sim.roll, sim.pitch);
-
-  // Smooth S-curve anticipation as booster approaches the chopsticks (starts closing gently at 22m above arms)
-  if (relZ >= -0.5 && relZ < 22.0 && radErr < 6.5) {
-    const tNorm = Math.max(0.0, Math.min(1.0, 1.0 - relZ / 22.0));
-    const smoothStep = tNorm * tNorm * (3.0 - 2.0 * tNorm);
-    sim.armTarget = 0.86 * smoothStep;
-  } else {
-    sim.armTarget = 0.0;
+  if (sim.trail.length === 0 || sim.trail[sim.trail.length - 1].distanceToSquared(new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4)) > 0.01) {
+    sim.trail.push(new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4));
   }
-
-  sim.trail.push(new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4));
 
   if (Math.abs(relZ) <= 1.25 && radErr <= 1.05 && Math.abs(sim.vz) <= 3.8 && tiltErr <= 0.18) {
     sim.caught = true;
-    sim.armTarget = 1.0;
-    sim.catchVz = sim.vz;
-    sim.throttle = 0.0;
-    // Trigger gentle hydraulic shock-absorber dip on carriage
-    vis.carriageVel = Math.min(-0.35, sim.vz * 0.22);
+    sim.catchTimer = 0.0;
     totalTrials++;
     totalCatches++;
   } else if (sim.z <= 2.0 || radErr > 50.0 || tiltErr > 1.2) {
@@ -303,7 +312,6 @@ towerGroup.add(spire);
 towerGroup.position.set(-2.6, 0, 0);
 scene.add(towerGroup);
 
-// Mechazilla Carriage + Smooth Hydraulic Chopstick Arms + Soft Cushion Rails
 const carriage = new THREE.Mesh(
   new THREE.BoxGeometry(1.4, 1.4, 2.4),
   new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 })
@@ -322,7 +330,6 @@ const leftCushion = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.08), padRa
 leftCushion.position.set(0.4, 0, 0.18);
 leftArmGroup.add(leftBeam);
 leftArmGroup.add(leftCushion);
-leftArmGroup.position.set(-0.3, 14.0, -2.1);
 scene.add(leftArmGroup);
 
 const rightArmGroup = new THREE.Group();
@@ -331,10 +338,8 @@ const rightCushion = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.08), padR
 rightCushion.position.set(0.4, 0, -0.18);
 rightArmGroup.add(rightBeam);
 rightArmGroup.add(rightCushion);
-rightArmGroup.position.set(-0.3, 14.0, 2.1);
 scene.add(rightArmGroup);
 
-// Booster Hull (radius = 0.58; outer cushion face touches 0.72 so it cradles pins with zero hull collision)
 const booster = new THREE.Group();
 const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 5.8, 32), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.22 }));
 hull.position.y = 2.9;
@@ -385,9 +390,9 @@ function updateSliderLabels() {
 }
 ['sWx', 'sWy', 'sShear', 'sTurb', 'sX0', 'sY0'].forEach(id => document.getElementById(id).oninput = updateSliderLabels);
 
-let camMode = 0, lastStepT = 0, lastAnimT = performance.now();
-document.getElementById('launchBtn').onclick = () => resetSimulation(false);
-document.getElementById('randBtn').onclick = () => resetSimulation(true);
+let camMode = 0, lastAnimT = performance.now(), colorBlend = 0.0;
+document.getElementById('launchBtn').onclick = () => { colorBlend = 0.0; resetSimulation(false); };
+document.getElementById('randBtn').onclick = () => { colorBlend = 0.0; resetSimulation(true); };
 document.getElementById('gustBtn').onclick = () => {
   gustImpulse = [(Math.random() > 0.5 ? 1 : -1) * 4.2, (Math.random() > 0.5 ? 1 : -1) * 4.2];
 };
@@ -409,62 +414,29 @@ function animate(t) {
   const dtFrame = Math.min(0.05, Math.max(0.001, (t - lastAnimT) / 1000.0));
   lastAnimT = t;
 
-  if (t - lastStepT > 32) {
-    stepPhysics();
-    lastStepT = t;
-  }
-
-  // 1) Critically damped hydraulic spring-damper for chopstick arm closure (zero impact shock)
-  const omega = 5.2;
-  const armAcc = omega * omega * (sim.armTarget - vis.armClosure) - 2.0 * omega * vis.armVel;
-  vis.armVel += armAcc * dtFrame;
-  vis.armClosure = Math.max(0.0, Math.min(1.0, vis.armClosure + vis.armVel * dtFrame));
-
-  // 2) Vertical hydraulic shock-absorber damping on catch
-  const cOmega = 4.5;
-  const cAcc = -cOmega * cOmega * vis.carriageDrop - 2.2 * cOmega * vis.carriageVel;
-  vis.carriageVel += cAcc * dtFrame;
-  vis.carriageDrop += vis.carriageVel * dtFrame;
-
-  // 3) Smooth 60+ FPS booster pose interpolation & gentle upright settling on catch
-  const lerpRate = Math.min(1.0, dtFrame * 18.0);
-  if (sim.caught) {
-    // Gently settle booster onto the chopstick saddle at exact catch height + hydraulic cushion
-    const targetZ = (CATCH_Z - PIN_OFFSET_Z) + vis.carriageDrop * 2.5;
-    vis.x += (sim.x - vis.x) * Math.min(1.0, dtFrame * 6.0);
-    vis.y += (sim.y - vis.y) * Math.min(1.0, dtFrame * 6.0);
-    vis.z += (targetZ - vis.z) * Math.min(1.0, dtFrame * 10.0);
-    vis.roll += (0.0 - vis.roll) * Math.min(1.0, dtFrame * 5.0);
-    vis.pitch += (0.0 - vis.pitch) * Math.min(1.0, dtFrame * 5.0);
-  } else {
-    vis.x += (sim.x - vis.x) * lerpRate;
-    vis.y += (sim.y - vis.y) * lerpRate;
-    vis.z += (sim.z - vis.z) * lerpRate;
-    vis.roll += (sim.roll - vis.roll) * lerpRate;
-    vis.pitch += (sim.pitch - vis.pitch) * lerpRate;
-  }
-  vis.yaw += (sim.yaw - vis.yaw) * lerpRate;
+  // Run 2 sub-steps per animation frame for rock-solid 60+ FPS physics smoothness
+  updatePhysics(dtFrame * 0.5);
+  updatePhysics(dtFrame * 0.5);
 
   const scale = 0.4;
-  booster.position.set(vis.x * scale, vis.z * scale, vis.y * scale);
-  booster.rotation.set(vis.roll, vis.yaw, -vis.pitch);
+  booster.position.set(sim.x * scale, sim.z * scale, sim.y * scale);
+  booster.rotation.set(sim.roll, sim.yaw, -sim.pitch);
 
-  // Flush saddle spacing: opens at 2.10, closes smoothly to 0.94 (inner cushion sits at 0.72, flush with pins, never hitting 0.58 hull)
-  const zCenter = vis.y * scale;
-  const pinch = 2.10 - 1.16 * vis.armClosure;
-  const armY = 14.0 + vis.carriageDrop;
+  // Hydraulic carriage tracks vertical cushion drop smoothly; arms close flush onto pins (0.94 -> inner face at 0.72, never touching 0.58 hull)
+  const zCenter = sim.y * scale;
+  const pinch = 2.15 - 1.21 * sim.armClosure;
+  const armY = sim.caught ? (booster.position.y + 4.88) : 14.0;
   carriage.position.y = armY;
   leftArmGroup.position.set(-0.3, armY, zCenter - pinch);
   rightArmGroup.position.set(-0.3, armY, zCenter + pinch);
 
-  // Smooth color transition from amber-gold to emerald green
   const targetBlend = sim.caught ? 1.0 : 0.0;
-  vis.colorBlend += (targetBlend - vis.colorBlend) * Math.min(1.0, dtFrame * 5.0);
-  armMat.color.copy(armColorReady).lerp(armColorLocked, vis.colorBlend);
+  colorBlend += (targetBlend - colorBlend) * Math.min(1.0, dtFrame * 4.5);
+  armMat.color.copy(armColorReady).lerp(armColorLocked, colorBlend);
 
-  plumeGroup.visible = sim.throttle > 0.04 && !sim.caught && !sim.crashed;
+  plumeGroup.visible = sim.throttle > 0.03 && !sim.crashed;
   if (plumeGroup.visible) {
-    plumeGroup.scale.y = sim.throttle * (0.88 + Math.random() * 0.28);
+    plumeGroup.scale.y = sim.throttle * (0.88 + Math.random() * 0.25);
     plumeGroup.rotation.z = sim.gp * 0.35;
     plumeGroup.rotation.x = sim.gy * 0.35;
   }
@@ -486,13 +458,13 @@ function animate(t) {
     camera.lookAt(booster.position.x * 0.45, Math.max(14.0, midY), booster.position.z * 0.45);
   }
 
-  const pinZ = vis.z + PIN_OFFSET_Z * Math.cos(vis.pitch) * Math.cos(vis.roll);
-  const rad = Math.hypot(vis.x, vis.y);
-  const tiltDeg = Math.hypot(vis.roll, vis.pitch) * 57.3;
+  const pinZ = sim.z + PIN_OFFSET_Z * Math.cos(sim.pitch) * Math.cos(sim.roll);
+  const rad = Math.hypot(sim.x, sim.y);
+  const tiltDeg = Math.hypot(sim.roll, sim.pitch) * 57.3;
 
   document.getElementById('mTime').textContent = `T+ ${sim.time.toFixed(2)} s`;
   document.getElementById('mAlt').textContent = `${pinZ.toFixed(1)} m`;
-  document.getElementById('mVz').textContent = `${(sim.caught ? 0.0 : sim.vz).toFixed(1)} m/s`;
+  document.getElementById('mVz').textContent = `${sim.vz.toFixed(1)} m/s`;
   document.getElementById('mRad').textContent = `${rad.toFixed(2)} m`;
   document.getElementById('mRad').style.color = rad <= 1.05 ? '#22c55e' : '#38bdf8';
   document.getElementById('mTilt').textContent = `${tiltDeg.toFixed(1)}°`;
