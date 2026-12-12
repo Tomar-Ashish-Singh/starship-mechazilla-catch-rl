@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Starship Mechazilla Catch — Interactive 6-DOF Neural Network Simulator</title>
+  <title>Starship Mechazilla Catch — Smooth Hydraulic 6-DOF Neural Simulator</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; background: #090f1d; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #f8fafc; }
     #topbar { position: absolute; top: 0; left: 0; right: 0; height: 54px; background: rgba(11,17,32,0.9); border-bottom: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; z-index: 10; }
-    #badge { padding: 5px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; letter-spacing: 0.5px; }
+    #badge { padding: 5px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; letter-spacing: 0.5px; transition: background 0.35s ease; }
     #panel-left { position: absolute; top: 70px; left: 18px; width: 290px; background: rgba(11,17,32,0.88); backdrop-filter: blur(8px); border: 1px solid #334155; border-radius: 12px; padding: 15px; z-index: 10; }
     #panel-right { position: absolute; top: 70px; right: 18px; width: 310px; background: rgba(11,17,32,0.88); backdrop-filter: blur(8px); border: 1px solid #334155; border-radius: 12px; padding: 15px; z-index: 10; }
     .sec-title { font-size: 11px; color: #94a3b8; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; text-transform: uppercase; }
@@ -17,7 +17,7 @@
     .slider-label { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin-bottom: 3px; }
     input[type=range] { width: 100%; accent-color: #f59e0b; cursor: pointer; }
     .bar-bg { width: 100%; height: 10px; background: #1e293b; border-radius: 5px; overflow: hidden; margin-top: 5px; }
-    .bar-fill { height: 100%; background: linear-gradient(90deg, #f97316, #facc15); width: 0%; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #f97316, #facc15); width: 0%; transition: width 0.08s ease-out; }
     .btn-row { display: flex; gap: 8px; margin-top: 12px; }
     button { flex: 1; padding: 8px 10px; background: #f59e0b; color: #0f172a; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; }
     button:hover { filter: brightness(1.08); }
@@ -27,7 +27,7 @@
 </head>
 <body>
 <div id="topbar">
-  <div style="font-weight:700;font-size:15px;">🚀 STARSHIP BOOSTER 12 // LIVE 1.5M-STEP GPU PPO NEURAL FLIGHT CONTROLLER</div>
+  <div style="font-weight:700;font-size:15px;">🚀 STARSHIP BOOSTER 12 // SMOOTH HYDRAULIC MECHAZILLA CATCH (1.5M PPO)</div>
   <div id="badge" style="background:#d97706;">ACTIVE 6-DOF GUIDANCE</div>
 </div>
 
@@ -128,16 +128,24 @@ let sim = {};
 let totalTrials = 0, totalCatches = 0;
 let gustImpulse = [0, 0];
 
+// Smooth visual state for 60+ FPS interpolation & hydraulic spring-damper chopsticks
+let vis = {
+  x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0,
+  armClosure: 0, armVel: 0,
+  carriageDrop: 0, carriageVel: 0,
+  colorBlend: 0
+};
+
 function resetSimulation(randomize = false) {
   if (randomize) {
-    document.getElementById("sWx").value = (Math.random() * 9.0 - 4.5).toFixed(1);
-    document.getElementById("sWy").value = (Math.random() * 9.0 - 4.5).toFixed(1);
-    document.getElementById("sX0").value = Math.round(Math.random() * 44 - 22);
-    document.getElementById("sY0").value = Math.round(Math.random() * 44 - 22);
+    document.getElementById('sWx').value = (Math.random() * 9.0 - 4.5).toFixed(1);
+    document.getElementById('sWy').value = (Math.random() * 9.0 - 4.5).toFixed(1);
+    document.getElementById('sX0').value = Math.round(Math.random() * 44 - 22);
+    document.getElementById('sY0').value = Math.round(Math.random() * 44 - 22);
     updateSliderLabels();
   }
-  const x0 = parseFloat(document.getElementById("sX0").value);
-  const y0 = parseFloat(document.getElementById("sY0").value);
+  const x0 = parseFloat(document.getElementById('sX0').value);
+  const y0 = parseFloat(document.getElementById('sY0').value);
   const z0 = (CATCH_Z - PIN_OFFSET_Z) + 76.0;
   sim = {
     x: x0, y: y0, z: z0,
@@ -146,7 +154,7 @@ function resetSimulation(randomize = false) {
     pitch: (Math.random() - 0.5) * 0.22,
     yaw: 0.0,
     wx: 0.0, wy: 0.0, wz: 0.0,
-    armClosure: 0.0,
+    armTarget: 0.0,
     caught: false,
     crashed: false,
     time: 0.0,
@@ -155,7 +163,14 @@ function resetSimulation(randomize = false) {
     gy: 0.0,
     windX: 0.0,
     windY: 0.0,
+    catchVz: 0.0,
     trail: []
+  };
+  vis = {
+    x: x0, y: y0, z: z0, roll: sim.roll, pitch: sim.pitch, yaw: 0,
+    armClosure: 0.0, armVel: 0.0,
+    carriageDrop: 0.0, carriageVel: 0.0,
+    colorBlend: 0.0
   };
   gustImpulse = [0, 0];
 }
@@ -164,10 +179,10 @@ function stepPhysics() {
   if (sim.caught || sim.crashed) return;
   sim.time += DT;
 
-  const baseWx = parseFloat(document.getElementById("sWx").value);
-  const baseWy = parseFloat(document.getElementById("sWy").value);
-  const shear = parseFloat(document.getElementById("sShear").value);
-  const turb = parseFloat(document.getElementById("sTurb").value);
+  const baseWx = parseFloat(document.getElementById('sWx').value);
+  const baseWy = parseFloat(document.getElementById('sWy').value);
+  const shear = parseFloat(document.getElementById('sShear').value);
+  const turb = parseFloat(document.getElementById('sTurb').value);
 
   const altFactor = Math.max(0.0, sim.z / 100.0);
   sim.windX = baseWx + shear * altFactor + (Math.random() - 0.5) * 2.2 * turb + gustImpulse[0];
@@ -181,7 +196,7 @@ function stepPhysics() {
     sim.vx / 18.0, sim.vy / 18.0, sim.vz / 22.0,
     sim.roll, sim.pitch, sim.yaw,
     sim.wx, sim.wy, sim.wz,
-    sim.windX / 5.0, sim.windY / 5.0, sim.armClosure
+    sim.windX / 5.0, sim.windY / 5.0, vis.armClosure
   ];
 
   const [gpCmd, gyCmd, rcsCmd, thrCmd] = predictAction(obs);
@@ -217,18 +232,24 @@ function stepPhysics() {
   const radErr = Math.hypot(sim.x, sim.y);
   const tiltErr = Math.hypot(sim.roll, sim.pitch);
 
-  if (relZ >= 0.0 && relZ < 16.0 && radErr < 5.5) {
-    sim.armClosure = Math.min(0.88, (1.0 - relZ / 16.0) * 0.88);
+  // Smooth S-curve anticipation as booster approaches the chopsticks (starts closing gently at 22m above arms)
+  if (relZ >= -0.5 && relZ < 22.0 && radErr < 6.5) {
+    const tNorm = Math.max(0.0, Math.min(1.0, 1.0 - relZ / 22.0));
+    const smoothStep = tNorm * tNorm * (3.0 - 2.0 * tNorm);
+    sim.armTarget = 0.86 * smoothStep;
   } else {
-    sim.armClosure = Math.max(0.0, sim.armClosure - 0.06);
+    sim.armTarget = 0.0;
   }
 
   sim.trail.push(new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4));
 
   if (Math.abs(relZ) <= 1.25 && radErr <= 1.05 && Math.abs(sim.vz) <= 3.8 && tiltErr <= 0.18) {
     sim.caught = true;
-    sim.armClosure = 1.0;
+    sim.armTarget = 1.0;
+    sim.catchVz = sim.vz;
     sim.throttle = 0.0;
+    // Trigger gentle hydraulic shock-absorber dip on carriage
+    vis.carriageVel = Math.min(-0.35, sim.vz * 0.22);
     totalTrials++;
     totalCatches++;
   } else if (sim.z <= 2.0 || radErr > 50.0 || tiltErr > 1.2) {
@@ -238,6 +259,7 @@ function stepPhysics() {
   }
 }
 
+// Three.js Starbase 3D Scene
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1b36);
 scene.fog = new THREE.Fog(0x0d1b36, 55, 200);
@@ -281,14 +303,38 @@ towerGroup.add(spire);
 towerGroup.position.set(-2.6, 0, 0);
 scene.add(towerGroup);
 
-const armMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.45, roughness: 0.3 });
-const leftArm = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.45, 0.34), armMat);
-const rightArm = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.45, 0.34), armMat);
-leftArm.position.set(-0.3, 14, -1.8);
-rightArm.position.set(-0.3, 14, 1.8);
-scene.add(leftArm);
-scene.add(rightArm);
+// Mechazilla Carriage + Smooth Hydraulic Chopstick Arms + Soft Cushion Rails
+const carriage = new THREE.Mesh(
+  new THREE.BoxGeometry(1.4, 1.4, 2.4),
+  new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 })
+);
+carriage.position.set(-1.9, 14.0, 0);
+scene.add(carriage);
 
+const armColorReady = new THREE.Color(0xfacc15);
+const armColorLocked = new THREE.Color(0x22c55e);
+const armMat = new THREE.MeshStandardMaterial({ color: armColorReady.clone(), metalness: 0.45, roughness: 0.3 });
+const padRailMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+
+const leftArmGroup = new THREE.Group();
+const leftBeam = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.32), armMat);
+const leftCushion = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.08), padRailMat);
+leftCushion.position.set(0.4, 0, 0.18);
+leftArmGroup.add(leftBeam);
+leftArmGroup.add(leftCushion);
+leftArmGroup.position.set(-0.3, 14.0, -2.1);
+scene.add(leftArmGroup);
+
+const rightArmGroup = new THREE.Group();
+const rightBeam = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.32), armMat);
+const rightCushion = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.08), padRailMat);
+rightCushion.position.set(0.4, 0, -0.18);
+rightArmGroup.add(rightBeam);
+rightArmGroup.add(rightCushion);
+rightArmGroup.position.set(-0.3, 14.0, 2.1);
+scene.add(rightArmGroup);
+
+// Booster Hull (radius = 0.58; outer cushion face touches 0.72 so it cradles pins with zero hull collision)
 const booster = new THREE.Group();
 const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 5.8, 32), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.22 }));
 hull.position.y = 2.9;
@@ -307,10 +353,10 @@ for (let i = 0; i < 4; i++) {
   booster.add(fin);
 }
 
-const pinMat = new THREE.MeshStandardMaterial({ color: 0xf97316 });
+const pinMat = new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.5 });
 for (const side of [-1, 1]) {
-  const pin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.42), pinMat);
-  pin.position.set(0, 4.88, side * 0.74);
+  const pin = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.18, 0.44), pinMat);
+  pin.position.set(0, 4.88, side * 0.72);
   booster.add(pin);
 }
 
@@ -330,27 +376,27 @@ const trailLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasic
 scene.add(trailLine);
 
 function updateSliderLabels() {
-  document.getElementById("vWx").textContent = `${parseFloat(document.getElementById("sWx").value) >= 0 ? "+" : ""}${parseFloat(document.getElementById("sWx").value).toFixed(1)} m/s`;
-  document.getElementById("vWy").textContent = `${parseFloat(document.getElementById("sWy").value) >= 0 ? "+" : ""}${parseFloat(document.getElementById("sWy").value).toFixed(1)} m/s`;
-  document.getElementById("vShear").textContent = `${parseFloat(document.getElementById("sShear").value).toFixed(1)} m/s`;
-  document.getElementById("vTurb").textContent = `${parseFloat(document.getElementById("sTurb").value).toFixed(2)}`;
-  document.getElementById("vX0").textContent = `${document.getElementById("sX0").value} m`;
-  document.getElementById("vY0").textContent = `${document.getElementById("sY0").value} m`;
+  document.getElementById('vWx').textContent = `${parseFloat(document.getElementById('sWx').value) >= 0 ? '+' : ''}${parseFloat(document.getElementById('sWx').value).toFixed(1)} m/s`;
+  document.getElementById('vWy').textContent = `${parseFloat(document.getElementById('sWy').value) >= 0 ? '+' : ''}${parseFloat(document.getElementById('sWy').value).toFixed(1)} m/s`;
+  document.getElementById('vShear').textContent = `${parseFloat(document.getElementById('sShear').value).toFixed(1)} m/s`;
+  document.getElementById('vTurb').textContent = `${parseFloat(document.getElementById('sTurb').value).toFixed(2)}`;
+  document.getElementById('vX0').textContent = `${document.getElementById('sX0').value} m`;
+  document.getElementById('vY0').textContent = `${document.getElementById('sY0').value} m`;
 }
-["sWx", "sWy", "sShear", "sTurb", "sX0", "sY0"].forEach(id => document.getElementById(id).oninput = updateSliderLabels);
+['sWx', 'sWy', 'sShear', 'sTurb', 'sX0', 'sY0'].forEach(id => document.getElementById(id).oninput = updateSliderLabels);
 
-let camMode = 0, lastStepT = 0;
-document.getElementById("launchBtn").onclick = () => resetSimulation(false);
-document.getElementById("randBtn").onclick = () => resetSimulation(true);
-document.getElementById("gustBtn").onclick = () => {
+let camMode = 0, lastStepT = 0, lastAnimT = performance.now();
+document.getElementById('launchBtn').onclick = () => resetSimulation(false);
+document.getElementById('randBtn').onclick = () => resetSimulation(true);
+document.getElementById('gustBtn').onclick = () => {
   gustImpulse = [(Math.random() > 0.5 ? 1 : -1) * 4.2, (Math.random() > 0.5 ? 1 : -1) * 4.2];
 };
-document.getElementById("camBtn").onclick = (e) => {
+document.getElementById('camBtn').onclick = (e) => {
   camMode = (camMode + 1) % 3;
-  e.target.textContent = ["Cam: Broadcast", "Cam: Booster Chase", "Cam: Chopstick Lock"][camMode];
+  e.target.textContent = ['Cam: Broadcast', 'Cam: Booster Chase', 'Cam: Chopstick Lock'][camMode];
 };
 
-window.addEventListener("resize", () => {
+window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -360,19 +406,61 @@ resetSimulation(false);
 
 function animate(t) {
   requestAnimationFrame(animate);
+  const dtFrame = Math.min(0.05, Math.max(0.001, (t - lastAnimT) / 1000.0));
+  lastAnimT = t;
+
   if (t - lastStepT > 32) {
     stepPhysics();
     lastStepT = t;
   }
 
-  const scale = 0.4;
-  booster.position.set(sim.x * scale, sim.z * scale, sim.y * scale);
-  booster.rotation.set(sim.roll, sim.yaw, -sim.pitch);
+  // 1) Critically damped hydraulic spring-damper for chopstick arm closure (zero impact shock)
+  const omega = 5.2;
+  const armAcc = omega * omega * (sim.armTarget - vis.armClosure) - 2.0 * omega * vis.armVel;
+  vis.armVel += armAcc * dtFrame;
+  vis.armClosure = Math.max(0.0, Math.min(1.0, vis.armClosure + vis.armVel * dtFrame));
 
-  const pinch = 1.8 - 1.18 * sim.armClosure;
-  leftArm.position.z = -pinch;
-  rightArm.position.z = pinch;
-  armMat.color.setHex(sim.caught ? 0x22c55e : 0xfacc15);
+  // 2) Vertical hydraulic shock-absorber damping on catch
+  const cOmega = 4.5;
+  const cAcc = -cOmega * cOmega * vis.carriageDrop - 2.2 * cOmega * vis.carriageVel;
+  vis.carriageVel += cAcc * dtFrame;
+  vis.carriageDrop += vis.carriageVel * dtFrame;
+
+  // 3) Smooth 60+ FPS booster pose interpolation & gentle upright settling on catch
+  const lerpRate = Math.min(1.0, dtFrame * 18.0);
+  if (sim.caught) {
+    // Gently settle booster onto the chopstick saddle at exact catch height + hydraulic cushion
+    const targetZ = (CATCH_Z - PIN_OFFSET_Z) + vis.carriageDrop * 2.5;
+    vis.x += (sim.x - vis.x) * Math.min(1.0, dtFrame * 6.0);
+    vis.y += (sim.y - vis.y) * Math.min(1.0, dtFrame * 6.0);
+    vis.z += (targetZ - vis.z) * Math.min(1.0, dtFrame * 10.0);
+    vis.roll += (0.0 - vis.roll) * Math.min(1.0, dtFrame * 5.0);
+    vis.pitch += (0.0 - vis.pitch) * Math.min(1.0, dtFrame * 5.0);
+  } else {
+    vis.x += (sim.x - vis.x) * lerpRate;
+    vis.y += (sim.y - vis.y) * lerpRate;
+    vis.z += (sim.z - vis.z) * lerpRate;
+    vis.roll += (sim.roll - vis.roll) * lerpRate;
+    vis.pitch += (sim.pitch - vis.pitch) * lerpRate;
+  }
+  vis.yaw += (sim.yaw - vis.yaw) * lerpRate;
+
+  const scale = 0.4;
+  booster.position.set(vis.x * scale, vis.z * scale, vis.y * scale);
+  booster.rotation.set(vis.roll, vis.yaw, -vis.pitch);
+
+  // Flush saddle spacing: opens at 2.10, closes smoothly to 0.94 (inner cushion sits at 0.72, flush with pins, never hitting 0.58 hull)
+  const zCenter = vis.y * scale;
+  const pinch = 2.10 - 1.16 * vis.armClosure;
+  const armY = 14.0 + vis.carriageDrop;
+  carriage.position.y = armY;
+  leftArmGroup.position.set(-0.3, armY, zCenter - pinch);
+  rightArmGroup.position.set(-0.3, armY, zCenter + pinch);
+
+  // Smooth color transition from amber-gold to emerald green
+  const targetBlend = sim.caught ? 1.0 : 0.0;
+  vis.colorBlend += (targetBlend - vis.colorBlend) * Math.min(1.0, dtFrame * 5.0);
+  armMat.color.copy(armColorReady).lerp(armColorLocked, vis.colorBlend);
 
   plumeGroup.visible = sim.throttle > 0.04 && !sim.caught && !sim.crashed;
   if (plumeGroup.visible) {
@@ -390,39 +478,39 @@ function animate(t) {
     camera.position.set(booster.position.x + 11, booster.position.y + 6, booster.position.z + 13);
     camera.lookAt(booster.position.x, booster.position.y + 2.5, booster.position.z);
   } else if (camMode === 2) {
-    camera.position.set(8.0, 16.5, 10.0);
-    camera.lookAt(0, 14.0, 0);
+    camera.position.set(7.2, 16.2, 9.2);
+    camera.lookAt(0, 14.2, 0);
   } else {
     const midY = 0.5 * ((booster.position.y + 2.8) + 14.0);
     camera.position.set(18.5, Math.max(17.0, booster.position.y * 0.65 + 7.5), 21.0);
     camera.lookAt(booster.position.x * 0.45, Math.max(14.0, midY), booster.position.z * 0.45);
   }
 
-  const pinZ = sim.z + PIN_OFFSET_Z * Math.cos(sim.pitch) * Math.cos(sim.roll);
-  const rad = Math.hypot(sim.x, sim.y);
-  const tiltDeg = Math.hypot(sim.roll, sim.pitch) * 57.3;
+  const pinZ = vis.z + PIN_OFFSET_Z * Math.cos(vis.pitch) * Math.cos(vis.roll);
+  const rad = Math.hypot(vis.x, vis.y);
+  const tiltDeg = Math.hypot(vis.roll, vis.pitch) * 57.3;
 
-  document.getElementById("mTime").textContent = `T+ ${sim.time.toFixed(2)} s`;
-  document.getElementById("mAlt").textContent = `${pinZ.toFixed(1)} m`;
-  document.getElementById("mVz").textContent = `${sim.vz.toFixed(1)} m/s`;
-  document.getElementById("mRad").textContent = `${rad.toFixed(2)} m`;
-  document.getElementById("mRad").style.color = rad <= 1.05 ? "#22c55e" : "#38bdf8";
-  document.getElementById("mTilt").textContent = `${tiltDeg.toFixed(1)}°`;
-  document.getElementById("mWind").textContent = `(${sim.windX >= 0 ? "+" : ""}${sim.windX.toFixed(1)}, ${sim.windY >= 0 ? "+" : ""}${sim.windY.toFixed(1)})`;
-  document.getElementById("mStats").textContent = `${totalCatches} / ${totalTrials}`;
-  document.getElementById("mThrTxt").textContent = `${Math.round(sim.throttle * 100)}%`;
-  document.getElementById("mThrBar").style.width = `${Math.round(sim.throttle * 100)}%`;
+  document.getElementById('mTime').textContent = `T+ ${sim.time.toFixed(2)} s`;
+  document.getElementById('mAlt').textContent = `${pinZ.toFixed(1)} m`;
+  document.getElementById('mVz').textContent = `${(sim.caught ? 0.0 : sim.vz).toFixed(1)} m/s`;
+  document.getElementById('mRad').textContent = `${rad.toFixed(2)} m`;
+  document.getElementById('mRad').style.color = rad <= 1.05 ? '#22c55e' : '#38bdf8';
+  document.getElementById('mTilt').textContent = `${tiltDeg.toFixed(1)}°`;
+  document.getElementById('mWind').textContent = `(${sim.windX >= 0 ? '+' : ''}${sim.windX.toFixed(1)}, ${sim.windY >= 0 ? '+' : ''}${sim.windY.toFixed(1)})`;
+  document.getElementById('mStats').textContent = `${totalCatches} / ${totalTrials}`;
+  document.getElementById('mThrTxt').textContent = `${Math.round(sim.throttle * 100)}%`;
+  document.getElementById('mThrBar').style.width = `${Math.round(sim.throttle * 100)}%`;
 
-  const badge = document.getElementById("badge");
+  const badge = document.getElementById('badge');
   if (sim.caught) {
-    badge.textContent = `CHOPSTICK LOCKED (${rad.toFixed(2)}m)`;
-    badge.style.background = "#16a34a";
+    badge.textContent = `SOFT CHOPSTICK LOCK (${rad.toFixed(2)}m)`;
+    badge.style.background = '#16a34a';
   } else if (sim.crashed) {
-    badge.textContent = "ABORT / OUT OF ENVELOPE";
-    badge.style.background = "#dc2626";
+    badge.textContent = 'ABORT / OUT OF ENVELOPE';
+    badge.style.background = '#dc2626';
   } else {
-    badge.textContent = "ACTIVE 6-DOF GUIDANCE";
-    badge.style.background = "#d97706";
+    badge.textContent = 'ACTIVE 6-DOF GUIDANCE';
+    badge.style.background = '#d97706';
   }
 
   renderer.render(scene, camera);
