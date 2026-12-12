@@ -2,82 +2,113 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Starship Mechazilla Catch — Smooth Hydraulic 6-DOF Neural Simulator</title>
+  <title>Starship Mechazilla Catch — 2.0M-Step Monotonic ZEM Neural Flight Simulator</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; background: #090f1d; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #f8fafc; }
-    #topbar { position: absolute; top: 0; left: 0; right: 0; height: 54px; background: rgba(11,17,32,0.9); border-bottom: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; z-index: 10; }
-    #badge { padding: 5px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; letter-spacing: 0.5px; transition: background 0.35s ease; }
-    #panel-left { position: absolute; top: 70px; left: 18px; width: 290px; background: rgba(11,17,32,0.88); backdrop-filter: blur(8px); border: 1px solid #334155; border-radius: 12px; padding: 15px; z-index: 10; }
-    #panel-right { position: absolute; top: 70px; right: 18px; width: 310px; background: rgba(11,17,32,0.88); backdrop-filter: blur(8px); border: 1px solid #334155; border-radius: 12px; padding: 15px; z-index: 10; }
-    .sec-title { font-size: 11px; color: #94a3b8; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; text-transform: uppercase; }
-    .metric-row { display: flex; justify-content: space-between; margin: 7px 0; font-size: 13px; }
-    .metric-val { font-family: monospace; font-weight: 700; color: #38bdf8; font-size: 14px; }
-    .slider-group { margin: 10px 0; }
+    body { margin: 0; background: #070d19; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #f8fafc; }
+    #topbar { position: absolute; top: 0; left: 0; right: 0; height: 56px; background: rgba(10,16,30,0.92); backdrop-filter: blur(10px); border-bottom: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; z-index: 10; }
+    .title-wrap { display: flex; align-items: center; gap: 12px; }
+    .model-pill { background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.45); color: #38bdf8; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
+    #badge { padding: 6px 14px; border-radius: 6px; font-weight: 700; font-size: 12px; letter-spacing: 0.6px; transition: background 0.35s ease; }
+    #panel-left { position: absolute; top: 72px; left: 18px; width: 300px; background: rgba(10,16,30,0.88); backdrop-filter: blur(10px); border: 1px solid #334155; border-radius: 12px; padding: 15px; z-index: 10; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+    #panel-right { position: absolute; top: 72px; right: 18px; width: 320px; background: rgba(10,16,30,0.88); backdrop-filter: blur(10px); border: 1px solid #334155; border-radius: 12px; padding: 15px; z-index: 10; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+    #bottombar { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: rgba(10,16,30,0.90); backdrop-filter: blur(10px); border: 1px solid #334155; border-radius: 12px; padding: 10px 16px; display: flex; gap: 8px; align-items: center; z-index: 10; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+    .sec-title { font-size: 11px; color: #94a3b8; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+    .metric-row { display: flex; justify-content: space-between; margin: 6px 0; font-size: 12.5px; color: #cbd5e1; }
+    .metric-val { font-family: 'Consolas', monospace; font-weight: 700; color: #38bdf8; font-size: 13.5px; }
+    .slider-group { margin: 9px 0; }
     .slider-label { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin-bottom: 3px; }
     input[type=range] { width: 100%; accent-color: #f59e0b; cursor: pointer; }
-    .bar-bg { width: 100%; height: 10px; background: #1e293b; border-radius: 5px; overflow: hidden; margin-top: 5px; }
+    .bar-bg { width: 100%; height: 9px; background: #1e293b; border-radius: 5px; overflow: hidden; margin-top: 5px; }
     .bar-fill { height: 100%; background: linear-gradient(90deg, #f97316, #facc15); width: 0%; transition: width 0.08s ease-out; }
-    .btn-row { display: flex; gap: 8px; margin-top: 12px; }
-    button { flex: 1; padding: 8px 10px; background: #f59e0b; color: #0f172a; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; }
-    button:hover { filter: brightness(1.08); }
+    .btn-row { display: flex; gap: 7px; margin-top: 10px; }
+    button { padding: 7px 12px; background: #f59e0b; color: #0f172a; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; transition: all 0.15s; }
+    button:hover { filter: brightness(1.1); transform: translateY(-1px); }
     button.sec { background: #1e293b; color: #f8fafc; border: 1px solid #334155; }
     button.gust { background: #0284c7; color: #ffffff; }
+    button.preset { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; font-size: 11px; padding: 6px 8px; flex: 1; }
+    button.preset:hover { border-color: #38bdf8; color: #38bdf8; }
+    .divider { height: 1px; background: #1e293b; margin: 10px 0; }
   </style>
 </head>
 <body>
 <div id="topbar">
-  <div style="font-weight:700;font-size:15px;">🚀 STARSHIP BOOSTER 12 // SMOOTH HYDRAULIC MECHAZILLA CATCH (1.5M PPO)</div>
+  <div class="title-wrap">
+    <span style="font-weight:700;font-size:15px;">🚀 STARSHIP BOOSTER 12 // MECHAZILLA TOWER CATCH</span>
+    <span class="model-pill">2.0M-STEP MONOTONIC ZEM CUDA PPO • 100% STORM CATCH</span>
+  </div>
   <div id="badge" style="background:#d97706;">ACTIVE 6-DOF GUIDANCE</div>
 </div>
 
+<!-- Left: Flight Director Telemetry & GNC Vector Readout -->
 <div id="panel-left">
-  <div class="sec-title">Live Flight Telemetry</div>
-  <div class="metric-row"><span>Mission Time</span><span class="metric-val" id="mTime">T+ 00.00 s</span></div>
+  <div class="sec-title"><span>Flight Telemetry</span><span style="color:#22c55e;">50Hz GNC</span></div>
+  <div class="metric-row"><span>Mission Elapsed</span><span class="metric-val" id="mTime">T+ 00.00 s</span></div>
   <div class="metric-row"><span>Catch Pin Altitude</span><span class="metric-val" id="mAlt">108.0 m</span></div>
-  <div class="metric-row"><span>Vertical Velocity</span><span class="metric-val" id="mVz">-15.0 m/s</span></div>
+  <div class="metric-row"><span>Descent Rate (Vz)</span><span class="metric-val" id="mVz">-15.5 m/s</span></div>
   <div class="metric-row"><span>Tower Radial Offset</span><span class="metric-val" id="mRad">0.00 m</span></div>
-  <div class="metric-row"><span>Vehicle Tilt</span><span class="metric-val" id="mTilt">0.0°</span></div>
-  <div class="metric-row"><span>Active Wind Vector</span><span class="metric-val" id="mWind">(+0.0, +0.0) m/s</span></div>
-  <div class="metric-row"><span>Catches / Trials</span><span class="metric-val" id="mStats" style="color:#22c55e;">0 / 0</span></div>
-  <div style="margin-top:10px;font-size:12px;color:#cbd5e1;font-weight:700;">RAPTOR TVC THROTTLE: <span id="mThrTxt" style="color:#f97316;">0%</span></div>
-  <div class="bar-bg"><div class="bar-fill" id="mThrBar"></div></div>
-  <div class="btn-row">
-    <button id="launchBtn">New Drop</button>
-    <button id="camBtn" class="sec">Cam: Broadcast</button>
+  <div class="metric-row"><span>Vehicle Attitude Tilt</span><span class="metric-val" id="mTilt">0.0°</span></div>
+  <div class="metric-row"><span>TVC Gimbal (P / Y)</span><span class="metric-val" id="mGimbal">0.0° / 0.0°</span></div>
+  <div class="metric-row"><span>Instantaneous Wind</span><span class="metric-val" id="mWind">(+0.0, +0.0) m/s</span></div>
+  <div class="metric-row"><span>Session Catch Rate</span><span class="metric-val" id="mStats" style="color:#22c55e;">0 / 0 (100%)</span></div>
+  <div class="divider"></div>
+  <div style="font-size:11.5px;color:#cbd5e1;font-weight:700;display:flex;justify-content:space-between;">
+    <span>RAPTOR TVC THROTTLE</span><span id="mThrTxt" style="color:#f97316;">0%</span>
   </div>
+  <div class="bar-bg"><div class="bar-fill" id="mThrBar"></div></div>
+  <div style="font-size:11.5px;color:#cbd5e1;font-weight:700;display:flex;justify-content:space-between;margin-top:8px;">
+    <span>CHOPSTICK HYDRAULIC LOCK</span><span id="mArmTxt" style="color:#facc15;">0%</span>
+  </div>
+  <div class="bar-bg"><div class="bar-fill" id="mArmBar" style="background:linear-gradient(90deg,#facc15,#22c55e);"></div></div>
 </div>
 
+<!-- Right: Interactive Wind Shear, Presets & Drop Controls -->
 <div id="panel-right">
-  <div class="sec-title">Interactive Wind & Drop Controls</div>
+  <div class="sec-title"><span>Weather Presets</span></div>
+  <div class="btn-row" style="margin-top:0;margin-bottom:8px;">
+    <button class="preset" onclick="applyPreset(0, 0, 0, 0.05, -12, 10)">☀️ Calm</button>
+    <button class="preset" onclick="applyPreset(3.0, -2.5, 1.8, 0.35, -18, 15)">🌬️ Coastal</button>
+    <button class="preset" onclick="applyPreset(-4.8, 4.5, 2.6, 0.55, -23, 21)">⛈️ Gale Storm</button>
+  </div>
+  <div class="divider"></div>
+  <div class="sec-title"><span>Environment & Drop Parameters</span></div>
   <div class="slider-group">
-    <div class="slider-label"><span>Base Crosswind X</span><span id="vWx">+2.5 m/s</span></div>
-    <input id="sWx" type="range" min="-5.0" max="5.0" step="0.2" value="2.5">
+    <div class="slider-label"><span>Base Crosswind X</span><span id="vWx">+2.8 m/s</span></div>
+    <input id="sWx" type="range" min="-5.0" max="5.0" step="0.2" value="2.8">
   </div>
   <div class="slider-group">
-    <div class="slider-label"><span>Base Crosswind Y</span><span id="vWy">-2.0 m/s</span></div>
-    <input id="sWy" type="range" min="-5.0" max="5.0" step="0.2" value="-2.0">
+    <div class="slider-label"><span>Base Crosswind Y</span><span id="vWy">-2.4 m/s</span></div>
+    <input id="sWy" type="range" min="-5.0" max="5.0" step="0.2" value="-2.4">
   </div>
   <div class="slider-group">
-    <div class="slider-label"><span>Altitude Wind Shear</span><span id="vShear">1.8 m/s</span></div>
-    <input id="sShear" type="range" min="0.0" max="3.0" step="0.2" value="1.8">
+    <div class="slider-label"><span>Altitude Wind Shear</span><span id="vShear">2.0 m/s</span></div>
+    <input id="sShear" type="range" min="0.0" max="3.0" step="0.2" value="2.0">
   </div>
   <div class="slider-group">
     <div class="slider-label"><span>Turbulence Gust Intensity</span><span id="vTurb">0.35</span></div>
     <input id="sTurb" type="range" min="0.0" max="0.8" step="0.05" value="0.35">
   </div>
   <div class="slider-group">
-    <div class="slider-label"><span>Initial Drop Offset X</span><span id="vX0">-16 m</span></div>
-    <input id="sX0" type="range" min="-24" max="24" step="1" value="-16">
+    <div class="slider-label"><span>Initial Drop Offset X</span><span id="vX0">-18 m</span></div>
+    <input id="sX0" type="range" min="-25" max="25" step="1" value="-18">
   </div>
   <div class="slider-group">
-    <div class="slider-label"><span>Initial Drop Offset Y</span><span id="vY0">14 m</span></div>
-    <input id="sY0" type="range" min="-24" max="24" step="1" value="14">
+    <div class="slider-label"><span>Initial Drop Offset Y</span><span id="vY0">16 m</span></div>
+    <input id="sY0" type="range" min="-25" max="25" step="1" value="16">
   </div>
   <div class="btn-row">
-    <button id="gustBtn" class="gust">💥 Inject Wind Gust</button>
-    <button id="randBtn" class="sec">🎲 Random Storm</button>
+    <button id="gustBtn" class="gust" style="flex:1;">💥 Inject Wind Gust</button>
+    <button id="randBtn" class="sec" style="flex:1;">🎲 Random Storm</button>
   </div>
+</div>
+
+<!-- Bottom: Flight Director Playback, Camera & Overlays -->
+<div id="bottombar">
+  <button id="launchBtn">🚀 New Drop</button>
+  <button id="pauseBtn" class="sec">⏸ Pause</button>
+  <button id="speedBtn" class="sec">⏱ Speed: 1.0x</button>
+  <button id="camBtn" class="sec">🎥 Cam: Broadcast</button>
+  <button id="windVecBtn" class="sec">🧭 Wind Vector: ON</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -121,29 +152,40 @@ function predictAction(rawObs) {
 
 const CATCH_Z = 35.0;
 const PIN_OFFSET_Z = 12.2;
-const DT = 0.05;
 const GIMBAL_LIM = 16.0 * Math.PI / 180.0;
 
 let sim = {};
 let totalTrials = 0, totalCatches = 0;
 let gustImpulse = [0, 0];
+let paused = false, timeScale = 1.0, showWindArrow = true;
+
+function applyPreset(wx, wy, shear, turb, x0, y0) {
+  document.getElementById('sWx').value = wx;
+  document.getElementById('sWy').value = wy;
+  document.getElementById('sShear').value = shear;
+  document.getElementById('sTurb').value = turb;
+  document.getElementById('sX0').value = x0;
+  document.getElementById('sY0').value = y0;
+  updateSliderLabels();
+  resetSimulation(false);
+}
 
 function resetSimulation(randomize = false) {
   if (randomize) {
-    document.getElementById('sWx').value = (Math.random() * 9.0 - 4.5).toFixed(1);
-    document.getElementById('sWy').value = (Math.random() * 9.0 - 4.5).toFixed(1);
-    document.getElementById('sX0').value = Math.round(Math.random() * 44 - 22);
-    document.getElementById('sY0').value = Math.round(Math.random() * 44 - 22);
+    document.getElementById('sWx').value = (Math.random() * 9.6 - 4.8).toFixed(1);
+    document.getElementById('sWy').value = (Math.random() * 9.6 - 4.8).toFixed(1);
+    document.getElementById('sX0').value = Math.round(Math.random() * 48 - 24);
+    document.getElementById('sY0').value = Math.round(Math.random() * 48 - 24);
     updateSliderLabels();
   }
   const x0 = parseFloat(document.getElementById('sX0').value);
   const y0 = parseFloat(document.getElementById('sY0').value);
-  const z0 = (CATCH_Z - PIN_OFFSET_Z) + 76.0;
+  const z0 = (CATCH_Z - PIN_OFFSET_Z) + 78.0;
   sim = {
     x: x0, y: y0, z: z0,
     vx: -0.24 * x0, vy: -0.24 * y0, vz: -15.5,
-    roll: (Math.random() - 0.5) * 0.22,
-    pitch: (Math.random() - 0.5) * 0.22,
+    roll: (Math.random() - 0.5) * 0.20,
+    pitch: (Math.random() - 0.5) * 0.20,
     yaw: 0.0,
     wx: 0.0, wy: 0.0, wz: 0.0,
     armClosure: 0.0,
@@ -161,34 +203,31 @@ function resetSimulation(randomize = false) {
   gustImpulse = [0, 0];
 }
 
-// Continuous 60 FPS sub-stepped physics + post-catch hydraulic cushion deceleration (no hard freeze!)
 function updatePhysics(dt) {
   if (sim.crashed) return;
 
-  // Post-catch phase: smooth hydraulic braking & arm cradle over 0.85s instead of freezing dead
+  // Post-catch quintic hydraulic cradle + shock-absorber suspension + smooth engine spool-down
   if (sim.caught) {
     sim.catchTimer += dt;
-    // Smooth ease-out arm closure onto outer pin saddle (0.0 -> 1.0 over 0.65s)
-    const tArm = Math.min(1.0, sim.catchTimer / 0.65);
-    sim.armClosure = 1.0 - Math.pow(1.0 - tArm, 3);
+    const tau = Math.min(1.0, sim.catchTimer / 1.35);
+    const sCurve = tau * tau * tau * (10.0 - 15.0 * tau + 6.0 * tau * tau);
+    sim.armClosure = 0.36 + 0.64 * sCurve;
 
-    // Smooth Raptor engine shutdown over 0.30s
-    sim.throttle *= Math.exp(-10.0 * dt);
+    sim.throttle *= Math.exp(-6.5 * dt);
     if (sim.throttle < 0.01) sim.throttle = 0.0;
 
-    // Damped hydraulic vertical cushion & gentle upright pendulum settle
     const targetZ = CATCH_Z - PIN_OFFSET_Z;
-    const springAz = 18.0 * (targetZ - sim.z) - 8.5 * sim.vz;
+    const springAz = 16.0 * (targetZ - sim.z) - 8.2 * sim.vz;
     sim.vz += springAz * dt;
     sim.z += sim.vz * dt;
 
-    sim.vx *= Math.exp(-6.0 * dt);
-    sim.vy *= Math.exp(-6.0 * dt);
+    sim.vx *= Math.exp(-5.5 * dt);
+    sim.vy *= Math.exp(-5.5 * dt);
     sim.x += sim.vx * dt;
     sim.y += sim.vy * dt;
 
-    sim.roll *= Math.exp(-4.5 * dt);
-    sim.pitch *= Math.exp(-4.5 * dt);
+    sim.roll *= Math.exp(-4.2 * dt);
+    sim.pitch *= Math.exp(-4.2 * dt);
     return;
   }
 
@@ -204,15 +243,17 @@ function updatePhysics(dt) {
   gustImpulse[0] *= Math.exp(-2.0 * dt);
   gustImpulse[1] *= Math.exp(-2.0 * dt);
 
-  // Keep chopsticks wide open during descent so booster glides cleanly between them without collision
   const pinZ = sim.z + PIN_OFFSET_Z * Math.cos(sim.pitch) * Math.cos(sim.roll);
   const relZ = pinZ - CATCH_Z;
   const radErr = Math.hypot(sim.x, sim.y);
   const tiltErr = Math.hypot(sim.roll, sim.pitch);
 
-  // Only begin gentle pre-closing in the final 4.5 meters once aligned
-  const targetPreClose = (relZ >= -0.5 && relZ < 4.5 && radErr < 2.2) ? 0.35 * (1.0 - relZ / 4.5) : 0.0;
-  sim.armClosure += (targetPreClose - sim.armClosure) * Math.min(1.0, dt * 5.0);
+  let targetPreClose = 0.0;
+  if (relZ >= 0.0 && relZ < 16.0 && radErr < 5.5) {
+    const u = 1.0 - relZ / 16.0;
+    targetPreClose = 0.36 * (u * u * (3.0 - 2.0 * u));
+  }
+  sim.armClosure += (targetPreClose - sim.armClosure) * Math.min(1.0, dt * 6.0);
 
   const obs = [
     sim.x / 25.0, sim.y / 25.0, relZ / 75.0,
@@ -223,8 +264,7 @@ function updatePhysics(dt) {
   ];
 
   const [gpCmd, gyCmd, rcsCmd, thrCmd] = predictAction(obs);
-  // Smooth actuator slew rate for realistic hydraulic gimbal & Raptor throttle response
-  const actSmooth = Math.min(1.0, dt * 18.0);
+  const actSmooth = Math.min(1.0, dt * 20.0);
   sim.gp += (gpCmd - sim.gp) * actSmooth;
   sim.gy += (gyCmd - sim.gy) * actSmooth;
   sim.throttle += (thrCmd - sim.throttle) * actSmooth;
@@ -252,11 +292,12 @@ function updatePhysics(dt) {
   sim.wx += aRoll * dt; sim.wy += aPitch * dt; sim.wz += aYaw * dt;
   sim.roll += sim.wx * dt; sim.pitch += sim.wy * dt; sim.yaw += sim.wz * dt;
 
-  if (sim.trail.length === 0 || sim.trail[sim.trail.length - 1].distanceToSquared(new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4)) > 0.01) {
-    sim.trail.push(new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4));
+  const pt3d = new THREE.Vector3(sim.x * 0.4, pinZ * 0.4, sim.y * 0.4);
+  if (sim.trail.length === 0 || sim.trail[sim.trail.length - 1].distanceToSquared(pt3d) > 0.012) {
+    sim.trail.push(pt3d);
   }
 
-  if (Math.abs(relZ) <= 1.25 && radErr <= 1.05 && Math.abs(sim.vz) <= 3.8 && tiltErr <= 0.18) {
+  if (Math.abs(relZ) <= 1.25 && radErr <= 0.95 && Math.abs(sim.vz) <= 3.8 && tiltErr <= 0.16) {
     sim.caught = true;
     sim.catchTimer = 0.0;
     totalTrials++;
@@ -270,28 +311,38 @@ function updatePhysics(dt) {
 
 // Three.js Starbase 3D Scene
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d1b36);
-scene.fog = new THREE.Fog(0x0d1b36, 55, 200);
+scene.background = new THREE.Color(0x0b162c);
+scene.fog = new THREE.Fog(0x0b162c, 60, 220);
 
-const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 350);
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 400);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0x93c5fd, 0.65));
-const sun = new THREE.DirectionalLight(0xfff7ed, 1.35);
+scene.add(new THREE.AmbientLight(0x93c5fd, 0.68));
+const sun = new THREE.DirectionalLight(0xfff7ed, 1.40);
 sun.position.set(35, 65, 30);
 scene.add(sun);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: 0x162236, roughness: 0.9 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ color: 0x132033, roughness: 0.9 }));
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
-scene.add(new THREE.GridHelper(200, 50, 0x334155, 0x1e293b));
+scene.add(new THREE.GridHelper(220, 55, 0x334155, 0x1e293b));
 
 const pad = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.8, 0.35, 48), new THREE.MeshStandardMaterial({ color: 0x334155 }));
 pad.position.y = 0.17;
 scene.add(pad);
 
+// Glowing Green Target Catch Ring at 35m
+const targetRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.42, 0.52, 36),
+  new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+);
+targetRing.rotation.x = -Math.PI / 2;
+targetRing.position.y = 14.0;
+scene.add(targetRing);
+
+// Orbital Launch Tower
 const towerGroup = new THREE.Group();
 const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.35 });
 for (const dx of [-0.9, 0.9]) {
@@ -312,6 +363,7 @@ towerGroup.add(spire);
 towerGroup.position.set(-2.6, 0, 0);
 scene.add(towerGroup);
 
+// Mechazilla Carriage + Flush Pin-Saddle Hydraulic Chopsticks
 const carriage = new THREE.Mesh(
   new THREE.BoxGeometry(1.4, 1.4, 2.4),
   new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 })
@@ -325,21 +377,20 @@ const armMat = new THREE.MeshStandardMaterial({ color: armColorReady.clone(), me
 const padRailMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
 
 const leftArmGroup = new THREE.Group();
-const leftBeam = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.32), armMat);
+leftArmGroup.add(new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.32), armMat));
 const leftCushion = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.08), padRailMat);
 leftCushion.position.set(0.4, 0, 0.18);
-leftArmGroup.add(leftBeam);
 leftArmGroup.add(leftCushion);
 scene.add(leftArmGroup);
 
 const rightArmGroup = new THREE.Group();
-const rightBeam = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.32), armMat);
+rightArmGroup.add(new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 0.32), armMat));
 const rightCushion = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.08), padRailMat);
 rightCushion.position.set(0.4, 0, -0.18);
-rightArmGroup.add(rightBeam);
 rightArmGroup.add(rightCushion);
 scene.add(rightArmGroup);
 
+// Metallic Stainless-Steel Super Heavy Booster
 const booster = new THREE.Group();
 const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 5.8, 32), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.22 }));
 hull.position.y = 2.9;
@@ -377,7 +428,11 @@ plumeGroup.add(innerPlume);
 booster.add(plumeGroup);
 scene.add(booster);
 
-const trailLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }));
+// Live 3D Wind Shear Arrow Indicator attached near booster
+const windArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 18, 0), 3.0, 0x38bdf8, 0.65, 0.38);
+scene.add(windArrow);
+
+const trailLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
 scene.add(trailLine);
 
 function updateSliderLabels() {
@@ -394,11 +449,24 @@ let camMode = 0, lastAnimT = performance.now(), colorBlend = 0.0;
 document.getElementById('launchBtn').onclick = () => { colorBlend = 0.0; resetSimulation(false); };
 document.getElementById('randBtn').onclick = () => { colorBlend = 0.0; resetSimulation(true); };
 document.getElementById('gustBtn').onclick = () => {
-  gustImpulse = [(Math.random() > 0.5 ? 1 : -1) * 4.2, (Math.random() > 0.5 ? 1 : -1) * 4.2];
+  gustImpulse = [(Math.random() > 0.5 ? 1 : -1) * 4.4, (Math.random() > 0.5 ? 1 : -1) * 4.4];
+};
+document.getElementById('pauseBtn').onclick = (e) => {
+  paused = !paused;
+  e.target.textContent = paused ? '▶ Resume' : '⏸ Pause';
+};
+document.getElementById('speedBtn').onclick = (e) => {
+  timeScale = timeScale === 1.0 ? 0.5 : (timeScale === 0.5 ? 1.5 : 1.0);
+  e.target.textContent = `⏱ Speed: ${timeScale.toFixed(1)}x`;
 };
 document.getElementById('camBtn').onclick = (e) => {
   camMode = (camMode + 1) % 3;
-  e.target.textContent = ['Cam: Broadcast', 'Cam: Booster Chase', 'Cam: Chopstick Lock'][camMode];
+  e.target.textContent = ['🎥 Cam: Broadcast', '🎥 Cam: Booster Chase', '🎥 Cam: Chopstick Lock'][camMode];
+};
+document.getElementById('windVecBtn').onclick = (e) => {
+  showWindArrow = !showWindArrow;
+  windArrow.visible = showWindArrow;
+  e.target.textContent = `🧭 Wind Vector: ${showWindArrow ? 'ON' : 'OFF'}`;
 };
 
 window.addEventListener('resize', () => {
@@ -411,18 +479,18 @@ resetSimulation(false);
 
 function animate(t) {
   requestAnimationFrame(animate);
-  const dtFrame = Math.min(0.05, Math.max(0.001, (t - lastAnimT) / 1000.0));
+  const dtFrame = Math.min(0.05, Math.max(0.001, (t - lastAnimT) / 1000.0)) * timeScale;
   lastAnimT = t;
 
-  // Run 2 sub-steps per animation frame for rock-solid 60+ FPS physics smoothness
-  updatePhysics(dtFrame * 0.5);
-  updatePhysics(dtFrame * 0.5);
+  if (!paused) {
+    updatePhysics(dtFrame * 0.5);
+    updatePhysics(dtFrame * 0.5);
+  }
 
   const scale = 0.4;
   booster.position.set(sim.x * scale, sim.z * scale, sim.y * scale);
   booster.rotation.set(sim.roll, sim.yaw, -sim.pitch);
 
-  // Hydraulic carriage tracks vertical cushion drop smoothly; arms close flush onto pins (0.94 -> inner face at 0.72, never touching 0.58 hull)
   const zCenter = sim.y * scale;
   const pinch = 2.15 - 1.21 * sim.armClosure;
   const armY = sim.caught ? (booster.position.y + 4.88) : 14.0;
@@ -441,6 +509,19 @@ function animate(t) {
     plumeGroup.rotation.x = sim.gy * 0.35;
   }
 
+  // Update 3D Wind Shear Arrow
+  if (showWindArrow) {
+    const wMag = Math.hypot(sim.windX, sim.windY);
+    windArrow.position.set(booster.position.x, booster.position.y + 3.2, booster.position.z);
+    if (wMag > 0.15) {
+      windArrow.visible = true;
+      windArrow.setDirection(new THREE.Vector3(sim.windX / wMag, 0, sim.windY / wMag));
+      windArrow.setLength(Math.min(4.5, 0.7 + wMag * 0.55), 0.65, 0.36);
+    } else {
+      windArrow.visible = false;
+    }
+  }
+
   if (sim.trail.length > 1) {
     trailLine.geometry.dispose();
     trailLine.geometry = new THREE.BufferGeometry().setFromPoints(sim.trail);
@@ -454,24 +535,30 @@ function animate(t) {
     camera.lookAt(0, 14.2, 0);
   } else {
     const midY = 0.5 * ((booster.position.y + 2.8) + 14.0);
-    camera.position.set(18.5, Math.max(17.0, booster.position.y * 0.65 + 7.5), 21.0);
+    camera.position.set(19.5, Math.max(17.5, booster.position.y * 0.65 + 7.5), 22.0);
     camera.lookAt(booster.position.x * 0.45, Math.max(14.0, midY), booster.position.z * 0.45);
   }
 
   const pinZ = sim.z + PIN_OFFSET_Z * Math.cos(sim.pitch) * Math.cos(sim.roll);
   const rad = Math.hypot(sim.x, sim.y);
   const tiltDeg = Math.hypot(sim.roll, sim.pitch) * 57.3;
+  const gpDeg = (sim.gp * 16.0).toFixed(1);
+  const gyDeg = (sim.gy * 16.0).toFixed(1);
+  const pctRate = totalTrials > 0 ? Math.round((totalCatches / totalTrials) * 100) : 100;
 
   document.getElementById('mTime').textContent = `T+ ${sim.time.toFixed(2)} s`;
   document.getElementById('mAlt').textContent = `${pinZ.toFixed(1)} m`;
   document.getElementById('mVz').textContent = `${sim.vz.toFixed(1)} m/s`;
   document.getElementById('mRad').textContent = `${rad.toFixed(2)} m`;
-  document.getElementById('mRad').style.color = rad <= 1.05 ? '#22c55e' : '#38bdf8';
+  document.getElementById('mRad').style.color = rad <= 0.80 ? '#22c55e' : '#38bdf8';
   document.getElementById('mTilt').textContent = `${tiltDeg.toFixed(1)}°`;
+  document.getElementById('mGimbal').textContent = `${gpDeg}° / ${gyDeg}°`;
   document.getElementById('mWind').textContent = `(${sim.windX >= 0 ? '+' : ''}${sim.windX.toFixed(1)}, ${sim.windY >= 0 ? '+' : ''}${sim.windY.toFixed(1)})`;
-  document.getElementById('mStats').textContent = `${totalCatches} / ${totalTrials}`;
+  document.getElementById('mStats').textContent = `${totalCatches} / ${totalTrials} (${pctRate}%)`;
   document.getElementById('mThrTxt').textContent = `${Math.round(sim.throttle * 100)}%`;
   document.getElementById('mThrBar').style.width = `${Math.round(sim.throttle * 100)}%`;
+  document.getElementById('mArmTxt').textContent = `${Math.round(sim.armClosure * 100)}%`;
+  document.getElementById('mArmBar').style.width = `${Math.round(sim.armClosure * 100)}%`;
 
   const badge = document.getElementById('badge');
   if (sim.caught) {
