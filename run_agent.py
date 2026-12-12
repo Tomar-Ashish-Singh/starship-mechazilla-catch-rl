@@ -93,12 +93,12 @@ class StarshipCatch3DEnv(gym.Env):
         radial_err = float(np.hypot(x, y))
         tilt_err = float(np.hypot(roll, pitch))
         if 0.0 <= rel_z < 16.0 and radial_err < 5.5:
-            self.arm_closure = min(0.88, (1.0 - rel_z / 16.0) * 0.88)
+            self.arm_closure = min(0.42, (1.0 - rel_z / 16.0) * 0.42)
         else:
-            self.arm_closure = max(0.0, self.arm_closure - 0.06)
+            self.arm_closure = max(0.0, self.arm_closure - 0.05)
         terminated, truncated = False, False
         info = {'caught': False, 'radial_err': radial_err}
-        if abs(rel_z) <= 1.20 and radial_err <= 0.85 and abs(vz) <= 3.5 and tilt_err <= 0.15:
+        if abs(rel_z) <= 1.20 and radial_err <= 0.80 and abs(vz) <= 3.5 and tilt_err <= 0.14:
             self.caught = True
             self.arm_closure = 1.0
             terminated = True
@@ -115,14 +115,18 @@ def main():
     norm_env = VecNormalize.load('./models/vec_normalize.pkl', VecMonitor(make_vec_env(StarshipCatch3DEnv, n_envs=1)))
     norm_env.training = False
     env = StarshipCatch3DEnv()
-    for ep in range(10):
+    catches, errs = [], []
+    for ep in range(30):
         obs, _ = env.reset(seed=300 + ep)
         done = False
         while not done:
             action, _ = model.predict(norm_env.normalize_obs(obs), deterministic=True)
             obs, _, terminated, truncated, info = env.step(action)
             done = terminated or truncated
+        catches.append(info['caught'])
+        errs.append(info['radial_err'])
         print(f'Storm Episode {ep + 1:02d} | Caught: {info["caught"]} | Radial Offset: {info["radial_err"]:.2f}m')
+    print(f'\nSummary: {sum(catches)}/30 Caught ({np.mean(catches)*100:.1f}%) | Mean Radial Offset: {np.mean(errs):.2f}m')
 
 
 if __name__ == '__main__':
